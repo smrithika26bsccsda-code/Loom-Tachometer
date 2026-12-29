@@ -78,7 +78,7 @@ html, body {
   text-align: right;
 }
 
-#retryBtn, #nextBtn {
+#retryBtn, #nextBtn, #muteBtn {
   background: #8c6223;
   color: #f7eedc;
   border: 1px solid #d4a65a;
@@ -88,6 +88,12 @@ html, body {
   font-weight: 700;
   letter-spacing: 1px;
   cursor: pointer;
+}
+
+#muteBtn.muted {
+  background: #3d3328;
+  border-color: #7c6b56;
+  color: #b7a487;
 }
 
 #nextBtn {

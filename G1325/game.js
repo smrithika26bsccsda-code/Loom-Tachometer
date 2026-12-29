@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
   const startOverlay = document.getElementById("startOverlay");
   const startBtn = document.getElementById("startBtn");
+  const muteBtn = document.getElementById("muteBtn");
   const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
   const pointerReadout = document.getElementById("pointerReadout");
@@ -21,8 +22,69 @@
     };
   }
 
+  let audioCtx = null;
+
+  function ensureAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+
+  function playCue(type) {
+    if (state.muted || !audioCtx || audioCtx.state !== "running") return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === "action") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(480, now);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    } else if (type === "warning") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(220, now);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.18);
+    } else if (type === "complete") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.setValueAtTime(554, now + 0.09);
+      osc.frequency.setValueAtTime(659, now + 0.18);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      osc.start(now);
+      osc.stop(now + 0.35);
+    } else if (type === "fail") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.linearRampToValueAtTime(140, now + 0.28);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+      osc.start(now);
+      osc.stop(now + 0.3);
+    }
+  }
+
+  function toggleMute() {
+    state.muted = !state.muted;
+    muteBtn.textContent = state.muted ? "AUDIO: MUTED" : "AUDIO: ON";
+    muteBtn.classList.toggle("muted", state.muted);
+  }
+
   const state = {
     running: false,
+    muted: false,
     level: 1,
     gameOver: false,
     completed: false,
@@ -171,6 +233,7 @@
     state.lastUsedSwitch = index;
     shaft.state = shaft.rpm <= 65 ? "completed" : "selected";
     state.firstInteractionDone = true;
+    playCue("action");
     return true;
   }
 
@@ -189,6 +252,7 @@
         state.empFlash = 1.0;
         const target = state.shafts[state.lastUsedSwitch];
         if (target) target.lockTimer = 3.5;
+        playCue("warning");
       }
     }
 
@@ -243,6 +307,7 @@
         if (state.level === 1) {
           nextBtn.classList.remove("hidden");
         }
+        playCue("complete");
       }
     }
 
@@ -297,6 +362,7 @@
       state.integrity = 0;
       state.gameOver = true;
       state.endReason = state.lastDamageSource;
+      playCue("fail");
     }
   }
 
@@ -589,7 +655,9 @@
 
   window.addEventListener("keydown", (e) => {
     if (e.repeat) return;
+    ensureAudio();
     state.keys[e.code] = true;
+    if (e.code === "KeyM") toggleMute();
     if (e.code === "KeyQ") applyShaftAction(0, "throttle");
     if (e.code === "Digit1") applyShaftAction(0, "brake");
     if (e.code === "KeyE") applyShaftAction(1, "throttle");
@@ -640,9 +708,15 @@
   });
 
   startBtn.addEventListener("click", () => {
-    initSimulation();
+    ensureAudio();
+    initSimulation(1);
     state.running = true;
     startOverlay.classList.add("hidden");
+  });
+
+  muteBtn.addEventListener("click", () => {
+    ensureAudio();
+    toggleMute();
   });
 
   nextBtn.addEventListener("click", () => {
