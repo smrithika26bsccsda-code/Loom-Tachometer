@@ -22,8 +22,11 @@
   const state = {
     running: false,
     gameOver: false,
+    completed: false,
     time: 0,
     score: 0,
+    goalProgress: 0,
+    goalTarget: 20,
     integrity: 100,
     firstInteractionDone: false,
     hazardsActive: false,
@@ -96,6 +99,7 @@
   function initSimulation() {
     state.time = 0;
     state.score = 0;
+    state.goalProgress = 0;
     state.integrity = 100;
     state.firstInteractionDone = false;
     state.hazardsActive = false;
@@ -105,6 +109,7 @@
     state.empFlash = 0;
     state.lastActionText = "NONE";
     state.gameOver = false;
+    state.completed = false;
     state.keys = {};
 
     state.shafts = [
@@ -122,7 +127,7 @@
 
   // Unified action handler for both keyboard and pointer input
   function applyShaftAction(index, action) {
-    if (!state.running || state.gameOver) return false;
+    if (!state.running || state.gameOver || state.completed) return false;
     const shaft = state.shafts[index];
     if (!shaft || shaft.lockTimer > 0) return false;
 
@@ -142,7 +147,7 @@
   }
 
   function update(dt) {
-    if (!state.running || state.gameOver) return;
+    if (!state.running || state.gameOver || state.completed) return;
 
     state.time += dt;
     state.score += dt * 10;
@@ -184,13 +189,22 @@
     f0.load += exchange;
     f1.load -= exchange;
 
+    let bothBelowRedline = true;
     for (const fw of state.flywheels) {
       fw.angle += (fw.load / 45) * Math.PI * dt;
       const overRedline = fw.load > fw.redline;
+      if (overRedline) bothBelowRedline = false;
       fw.state = overRedline ? "selected" : fw.load <= 65 ? "completed" : "idle";
 
       if (overRedline) {
         state.integrity -= (fw.load - fw.redline) * 1.1 * dt;
+      }
+    }
+
+    if (bothBelowRedline) {
+      state.goalProgress = Math.min(state.goalTarget, state.goalProgress + dt);
+      if (state.goalProgress >= state.goalTarget) {
+        state.completed = true;
       }
     }
 
@@ -270,16 +284,22 @@
     ctx.stroke();
 
     ctx.fillStyle = "#f2e4cc";
-    ctx.font = "bold 16px Segoe UI";
-    ctx.fillText("LOOM TACHOMETER // THROTTLE & BRAKE", 18, 31);
+    ctx.font = "bold 15px Segoe UI";
+    ctx.fillText("LEVEL 1 // LOOM TACHOMETER", 18, 31);
 
     ctx.font = "13px Segoe UI";
     ctx.fillStyle = "#d9c29c";
-    ctx.fillText(`INTEGRITY: ${Math.ceil(state.integrity)}%`, 410, 31);
-    ctx.fillStyle = "#ffe082";
-    ctx.fillText(`LAST: ${state.lastActionText}`, 555, 31);
+    ctx.fillText(`INT: ${Math.ceil(state.integrity)}%`, 270, 31);
+
+    const pct = Math.round((state.goalProgress / state.goalTarget) * 100);
+    ctx.fillStyle = state.completed ? "#57c478" : "#ffe082";
+    ctx.fillText(`GOAL: ${state.goalProgress.toFixed(1)}/${state.goalTarget}s (${pct}%)`, 365, 31);
+
     ctx.fillStyle = "#d9c29c";
-    ctx.fillText(`SCORE: ${Math.floor(state.score)}`, 760, 31);
+    ctx.fillText(`TIME: ${state.time.toFixed(1)}s`, 570, 31);
+    ctx.fillText(`SCORE: ${Math.floor(state.score)}`, 685, 31);
+    ctx.fillStyle = "#8ab89a";
+    ctx.fillText(state.completed ? "FROZEN" : "ACTIVE", 805, 31);
   }
 
   function drawCouplingBelt() {
@@ -437,6 +457,19 @@
       drawFlywheel(fw);
     }
     drawCarriage();
+
+    if (state.completed) {
+      ctx.fillStyle = "rgba(15, 11, 8, 0.72)";
+      ctx.fillRect(0, 50, W, H - 50);
+      ctx.fillStyle = "#57c478";
+      ctx.font = "bold 30px Segoe UI";
+      ctx.textAlign = "center";
+      ctx.fillText("LEVEL 1 COMPLETE — LOFT GOVERNED", W / 2, H / 2 - 14);
+      ctx.font = "16px Segoe UI";
+      ctx.fillStyle = "#f2e4cc";
+      ctx.fillText(`Score: ${Math.floor(state.score)} | Time: ${state.time.toFixed(1)}s — Click RETRY`, W / 2, H / 2 + 20);
+      ctx.textAlign = "left";
+    }
 
     if (state.gameOver) {
       ctx.fillStyle = "rgba(15, 11, 8, 0.78)";
