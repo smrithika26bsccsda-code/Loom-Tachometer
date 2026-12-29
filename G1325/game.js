@@ -10,6 +10,7 @@
   const W = 960;
   const H = 540;
   const RPM_STEP = 8;
+  const prefersReducedMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   function mapPointerToCanvas(clientX, clientY, rect = canvas.getBoundingClientRect()) {
     const scaleX = W / rect.width;
@@ -220,7 +221,8 @@
 
     let bothBelowRedline = true;
     for (const fw of state.flywheels) {
-      fw.angle += (fw.load / 45) * Math.PI * dt;
+      const spinScale = prefersReducedMotion ? 0.2 : 1.0;
+      fw.angle += (fw.load / 45) * Math.PI * dt * spinScale;
       const overRedline = fw.load > fw.redline;
       if (overRedline) bothBelowRedline = false;
       fw.state = overRedline ? "selected" : fw.load <= 65 ? "completed" : "idle";
@@ -456,7 +458,7 @@
     ctx.fillText(`[${shaft.brakeKey}] BRAKE -`, bb.offsetX + bb.w / 2, bb.offsetY + 17);
 
     if (shaft.id === 0 && !state.firstInteractionDone && state.running) {
-      const pulse = 0.65 + 0.35 * Math.sin(state.time * 5);
+      const pulse = prefersReducedMotion ? 0.9 : 0.65 + 0.35 * Math.sin(state.time * 5);
       ctx.fillStyle = `rgba(245, 210, 122, ${pulse})`;
       ctx.font = "bold 12px Segoe UI";
       ctx.fillText("HINT: PRESS Q/1 OR CLICK THROTTLE/BRAKE", 0, tb.offsetY + 44);
@@ -493,6 +495,8 @@
     ctx.fillText(fw.label, 0, r + 20);
     ctx.fillStyle = fw.load > fw.redline ? "#ff7666" : "#ebd4ad";
     ctx.fillText(`LOAD ${Math.round(fw.load)} / REDLINE ${fw.redline}`, 0, r + 36);
+    ctx.fillStyle = fw.load > fw.redline ? "#ff5c4d" : "#57c478";
+    ctx.fillText(fw.load > fw.redline ? "ERROR: REDLINE" : "OK: GOVERNED", 0, r + 52);
 
     ctx.restore();
   }
@@ -538,7 +542,7 @@
     }
     drawCarriage();
 
-    if (state.empFlash > 0) {
+    if (state.empFlash > 0 && !prefersReducedMotion) {
       ctx.fillStyle = `rgba(78, 205, 196, ${state.empFlash * 0.22})`;
       ctx.fillRect(0, 0, W, H);
     }
