@@ -26,16 +26,64 @@
     integrity: 100,
     firstInteractionDone: false,
     hazardsActive: false,
+    selectedId: null,
     keys: {},
     shafts: [],
     flywheels: [],
-    carriage: {
-      x: W * 0.5,
-      y: H * 0.78,
-      r: 12,
-      speed: 220
-    }
+    carriage: null
   };
+
+  function createShaft(id, label, x, y, initialRpm) {
+    const resetValue = {
+      rpm: initialRpm,
+      damped: false,
+      state: "idle"
+    };
+    return {
+      id,
+      label,
+      x,
+      y,
+      shape: { type: "circle", r: 60 },
+      switchShape: { type: "rect", offsetX: -56, offsetY: 86, w: 112, h: 26 },
+      rpm: resetValue.rpm,
+      damped: resetValue.damped,
+      state: resetValue.state, // "idle" | "selected" | "completed"
+      resetValue
+    };
+  }
+
+  function createFlywheel(id, label, x, y, initialLoad) {
+    const resetValue = {
+      load: initialLoad,
+      angle: 0,
+      state: "idle"
+    };
+    return {
+      id,
+      label,
+      x,
+      y,
+      shape: { type: "circle", r: 46 },
+      redline: 88,
+      load: resetValue.load,
+      angle: resetValue.angle,
+      state: resetValue.state,
+      resetValue
+    };
+  }
+
+  function createCarriage(x, y) {
+    const resetValue = { x, y, state: "idle" };
+    return {
+      x: resetValue.x,
+      y: resetValue.y,
+      shape: { type: "circle", r: 12 },
+      speed: 220,
+      state: resetValue.state,
+      resetValue
+    };
+  }
 
   function initSimulation() {
     state.time = 0;
@@ -43,22 +91,20 @@
     state.integrity = 100;
     state.firstInteractionDone = false;
     state.hazardsActive = false;
+    state.selectedId = null;
     state.gameOver = false;
 
-    state.carriage.x = W * 0.5;
-    state.carriage.y = H * 0.78;
-
-    // Two-node tachometer array for the introductory loft layout
     state.shafts = [
-      { id: 0, label: "NODE 1 // WARP SHAFT", rpm: 58, damped: false, x: 300, y: 175 },
-      { id: 1, label: "NODE 2 // WEFT SHAFT", rpm: 64, damped: false, x: 660, y: 175 }
+      createShaft(0, "NODE 1 // WARP SHAFT", 300, 175, 58),
+      createShaft(1, "NODE 2 // WEFT SHAFT", 660, 175, 64)
     ];
 
-    // Coupled flywheels below redline limits
     state.flywheels = [
-      { id: 0, label: "COUPLED FLYWHEEL A", load: 52, redline: 88, angle: 0, x: 360, y: 365 },
-      { id: 1, label: "COUPLED FLYWHEEL B", load: 56, redline: 88, angle: 0, x: 600, y: 365 }
+      createFlywheel(0, "COUPLED FLYWHEEL A", 360, 365, 52),
+      createFlywheel(1, "COUPLED FLYWHEEL B", 600, 365, 56)
     ];
+
+    state.carriage = createCarriage(W * 0.5, H * 0.78);
   }
 
   function toggleSwitch(index) {
@@ -66,6 +112,8 @@
     const shaft = state.shafts[index];
     if (!shaft) return;
     shaft.damped = !shaft.damped;
+    shaft.state = shaft.damped ? "completed" : "selected";
+    state.selectedId = index;
     state.firstInteractionDone = true;
   }
 
@@ -79,6 +127,13 @@
       const surge = Math.sin(state.time * (0.85 + s.id * 0.2) + s.id) * 10;
       const drive = s.damped ? -24 : 14 + surge * 0.4;
       s.rpm = Math.max(18, Math.min(105, s.rpm + drive * dt));
+      if (s.damped) {
+        s.state = "completed";
+      } else if (state.selectedId === s.id) {
+        s.state = "selected";
+      } else {
+        s.state = "idle";
+      }
     }
 
     const avgRpm = (state.shafts[0].rpm + state.shafts[1].rpm) * 0.5;
@@ -87,6 +142,7 @@
       const target = avgRpm + (i === 0 ? -2 : 2);
       fw.load += (target - fw.load) * 1.4 * dt;
       fw.angle += (fw.load / 45) * Math.PI * dt;
+      fw.state = fw.load <= 65 ? "completed" : fw.load > fw.redline ? "selected" : "idle";
 
       if (fw.load > fw.redline) {
         state.integrity -= (fw.load - fw.redline) * 1.1 * dt;
@@ -104,6 +160,9 @@
       const len = Math.hypot(dx, dy);
       state.carriage.x += (dx / len) * state.carriage.speed * dt;
       state.carriage.y += (dy / len) * state.carriage.speed * dt;
+      state.carriage.state = "selected";
+    } else {
+      state.carriage.state = "idle";
     }
 
     state.carriage.x = Math.max(28, Math.min(W - 28, state.carriage.x));
@@ -115,15 +174,19 @@
     }
   }
 
+  function stateStrokeColor(itemState) {
+    if (itemState === "completed") return "#57c478";
+    if (itemState === "selected") return "#ffe082";
+    return "#e0b36a";
+  }
+
   function drawLoftBackground() {
-    // Low-contrast muted loft backdrop
     const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
     bgGrad.addColorStop(0, "#171310");
     bgGrad.addColorStop(1, "#110e0b");
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // Distant arched loft windows with soft daylight shafts
     ctx.fillStyle = "rgba(196, 168, 120, 0.05)";
     for (const wx of [120, 480, 840]) {
       ctx.beginPath();
@@ -134,7 +197,6 @@
       ctx.fill();
     }
 
-    // Timber rafters
     ctx.strokeStyle = "rgba(90, 68, 46, 0.25)";
     ctx.lineWidth = 8;
     for (const rx of [190, 480, 770]) {
@@ -144,7 +206,6 @@
       ctx.stroke();
     }
 
-    // Muted background warp thread curtains
     ctx.strokeStyle = "rgba(160, 130, 92, 0.07)";
     ctx.lineWidth = 1;
     for (let x = 36; x < W; x += 24) {
@@ -154,7 +215,6 @@
       ctx.stroke();
     }
 
-    // Top HUD bar
     ctx.fillStyle = "#221b15";
     ctx.fillRect(0, 0, W, 50);
     ctx.strokeStyle = "#6e522e";
@@ -166,7 +226,7 @@
 
     ctx.fillStyle = "#f2e4cc";
     ctx.font = "bold 16px Segoe UI";
-    ctx.fillText("LOOM TACHOMETER // INTRODUCTORY LOFT", 18, 31);
+    ctx.fillText("LOOM TACHOMETER // INTERACTIVE OBJECTS", 18, 31);
 
     ctx.font = "13px Segoe UI";
     ctx.fillStyle = "#d9c29c";
@@ -194,27 +254,33 @@
   }
 
   function drawTachometer(shaft) {
-    const r = 60;
+    const r = shaft.shape.r;
     ctx.save();
     ctx.translate(shaft.x, shaft.y);
 
-    // High-contrast brass dial housing
+    // Selection halo
+    if (shaft.state === "selected") {
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(255, 224, 130, 0.55)";
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
     ctx.fillStyle = "#2b2118";
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.lineWidth = 4;
-    ctx.strokeStyle = "#e0b36a";
+    ctx.strokeStyle = stateStrokeColor(shaft.state);
     ctx.stroke();
 
-    // Redline arc
     ctx.beginPath();
     ctx.arc(0, 0, r - 10, Math.PI * 0.1, Math.PI * 0.45);
     ctx.strokeStyle = "#e85445";
     ctx.lineWidth = 6;
     ctx.stroke();
 
-    // Needle
     const ratio = Math.min(1, Math.max(0, shaft.rpm / 105));
     const needleAngle = Math.PI * 0.75 + ratio * Math.PI * 1.5;
     ctx.save();
@@ -227,7 +293,7 @@
     ctx.stroke();
     ctx.restore();
 
-    ctx.fillStyle = "#e0b36a";
+    ctx.fillStyle = stateStrokeColor(shaft.state);
     ctx.beginPath();
     ctx.arc(0, 0, 6, 0, Math.PI * 2);
     ctx.fill();
@@ -239,37 +305,35 @@
     ctx.fillStyle = shaft.rpm > 85 ? "#ff7666" : "#f0d7a8";
     ctx.fillText(`${Math.round(shaft.rpm)} RPM`, 0, 30);
 
-    // High-contrast interactive switch
-    const btnY = r + 26;
-    ctx.fillStyle = shaft.damped ? "#2f6b3e" : "#783a2a";
-    ctx.fillRect(-56, btnY, 112, 26);
-    ctx.strokeStyle = "#f2ca80";
+    const sw = shaft.switchShape;
+    ctx.fillStyle = shaft.state === "completed" ? "#2f6b3e" : shaft.state === "selected" ? "#8c5c23" : "#6b382a";
+    ctx.fillRect(sw.offsetX, sw.offsetY, sw.w, sw.h);
+    ctx.strokeStyle = stateStrokeColor(shaft.state);
     ctx.lineWidth = 2;
-    ctx.strokeRect(-56, btnY, 112, 26);
+    ctx.strokeRect(sw.offsetX, sw.offsetY, sw.w, sw.h);
 
     ctx.fillStyle = "#fff6e5";
     ctx.font = "bold 12px Segoe UI";
-    ctx.fillText(shaft.damped ? `[${shaft.id + 1}] DAMPED` : `[${shaft.id + 1}] OPEN`, 0, btnY + 17);
+    ctx.fillText(shaft.damped ? `[${shaft.id + 1}] DAMPED` : `[${shaft.id + 1}] OPEN`, 0, sw.offsetY + 17);
 
-    // First interaction hint on Node 1
     if (shaft.id === 0 && !state.firstInteractionDone && state.running) {
       const pulse = 0.65 + 0.35 * Math.sin(state.time * 5);
       ctx.fillStyle = `rgba(245, 210, 122, ${pulse})`;
       ctx.font = "bold 12px Segoe UI";
-      ctx.fillText("HINT: CLICK SWITCH OR PRESS 1", 0, btnY + 44);
+      ctx.fillText("HINT: CLICK SWITCH OR PRESS 1", 0, sw.offsetY + 44);
     }
 
     ctx.restore();
   }
 
   function drawFlywheel(fw) {
-    const r = 46;
+    const r = fw.shape.r;
     ctx.save();
     ctx.translate(fw.x, fw.y);
 
     ctx.save();
     ctx.rotate(fw.angle);
-    ctx.strokeStyle = fw.load > fw.redline ? "#ff5c4d" : "#deb065";
+    ctx.strokeStyle = fw.load > fw.redline ? "#ff5c4d" : stateStrokeColor(fw.state);
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -298,9 +362,9 @@
     const c = state.carriage;
     ctx.save();
     ctx.translate(c.x, c.y);
-    ctx.fillStyle = "#f2cf88";
+    ctx.fillStyle = c.state === "selected" ? "#ffe082" : "#f2cf88";
     ctx.beginPath();
-    ctx.arc(0, 0, c.r, 0, Math.PI * 2);
+    ctx.arc(0, 0, c.shape.r, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = "#2b2016";
     ctx.lineWidth = 2.5;
@@ -365,8 +429,13 @@
     if (!state.running || state.gameOver) return;
     const pt = mapPointerToCanvas(e.clientX, e.clientY);
     for (const s of state.shafts) {
-      const btnY = s.y + 60 + 26;
-      if (pt.x >= s.x - 56 && pt.x <= s.x + 56 && pt.y >= btnY && pt.y <= btnY + 26) {
+      const sw = s.switchShape;
+      if (
+        pt.x >= s.x + sw.offsetX &&
+        pt.x <= s.x + sw.offsetX + sw.w &&
+        pt.y >= s.y + sw.offsetY &&
+        pt.y <= s.y + sw.offsetY + sw.h
+      ) {
         toggleSwitch(s.id);
       }
     }
