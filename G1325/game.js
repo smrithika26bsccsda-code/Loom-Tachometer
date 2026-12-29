@@ -26,6 +26,7 @@
     gameOver: false,
     completed: false,
     endReason: "",
+    lastDamageSource: "Flywheel integrity depleted by sustained redline breach.",
     time: 0,
     score: 0,
     goalProgress: 0,
@@ -119,6 +120,7 @@
     state.gameOver = false;
     state.completed = false;
     state.endReason = "";
+    state.lastDamageSource = "Flywheel integrity depleted by sustained redline breach.";
     state.keys = {};
     nextBtn.classList.add("hidden");
 
@@ -225,10 +227,11 @@
 
       if (overRedline) {
         state.integrity -= (fw.load - fw.redline) * 1.1 * dt;
+        state.lastDamageSource = "Flywheel integrity depleted by sustained redline breach.";
       }
     }
 
-    if (bothBelowRedline) {
+    if (bothBelowRedline && state.integrity > 0 && !state.gameOver) {
       state.goalProgress = Math.min(state.goalTarget, state.goalProgress + dt);
       if (state.goalProgress >= state.goalTarget) {
         state.completed = true;
@@ -269,6 +272,7 @@
         if (t.y < 80 || t.y > H - 36) t.vy *= -1;
         if (Math.hypot(t.x - state.carriage.x, t.y - state.carriage.y) < t.r + state.carriage.r) {
           state.integrity -= 24 * dt;
+          state.lastDamageSource = "Carriage entangled in warp threads.";
         }
       }
 
@@ -282,14 +286,15 @@
         }
         if (v.phase === "active" && Math.hypot(v.x - state.carriage.x, v.y - state.carriage.y) < v.r + state.carriage.r) {
           state.integrity -= 28 * dt;
+          state.lastDamageSource = "Carriage damaged by active steam vent.";
         }
       }
     }
 
-    if (state.integrity <= 0) {
+    if (state.integrity <= 0 && !state.completed) {
       state.integrity = 0;
       state.gameOver = true;
-      state.endReason = "Flywheel integrity depleted by sustained redline breach.";
+      state.endReason = state.lastDamageSource;
     }
   }
 
