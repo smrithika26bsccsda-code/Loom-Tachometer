@@ -106,12 +106,13 @@
     state.time = 0;
     state.score = 0;
     state.goalProgress = 0;
-    state.goalTarget = level === 2 ? 25 : 20;
+    state.goalTarget = level === 2 ? 22 : 20;
     state.integrity = 100;
     state.firstInteractionDone = false;
     state.hazardsActive = level === 2;
     state.selectedId = null;
     state.lastUsedSwitch = 0;
+    state.empInterval = level === 2 ? 10.0 : 9.0;
     state.empTimer = state.empInterval;
     state.empFlash = 0;
     state.lastActionText = "NONE";
@@ -133,13 +134,13 @@
 
     state.tangles = level === 2
       ? [
-          { x: 180, y: 420, vx: 85, vy: -45, r: 18, phase: 0 },
-          { x: 780, y: 400, vx: -90, vy: 50, r: 20, phase: 1.7 }
+          { x: 180, y: 420, vx: 70, vy: -38, r: 18, phase: 0 },
+          { x: 780, y: 400, vx: -75, vy: 42, r: 20, phase: 1.7 }
         ]
       : [];
 
     state.steamVent = level === 2
-      ? { x: 480, y: 430, r: 52, phase: "recovery", timer: 4.0, warnDur: 2.5, activeDur: 3.5, recDur: 4.0 }
+      ? { x: 480, y: 430, r: 48, phase: "recovery", timer: 4.5, warnDur: 3.0, activeDur: 3.0, recDur: 4.5 }
       : null;
 
     state.carriage = createCarriage(W * 0.5, H * 0.78);
@@ -184,7 +185,7 @@
         state.empTimer = state.empInterval;
         state.empFlash = 1.0;
         const target = state.shafts[state.lastUsedSwitch];
-        if (target) target.lockTimer = 4.5;
+        if (target) target.lockTimer = 3.5;
       }
     }
 
