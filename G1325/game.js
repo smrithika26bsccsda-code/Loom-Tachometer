@@ -147,6 +147,10 @@
     if (!shaft || shaft.lockTimer > 0) return false;
 
     if (action === "throttle") {
+      if (state.level === 2 && shaft.rpm >= 75) {
+        state.lastActionText = `N${index + 1} THROTTLE RESTRICTED (>=75)`;
+        return false;
+      }
       shaft.rpm = Math.min(105, shaft.rpm + RPM_STEP);
       state.lastActionText = `N${index + 1} THROTTLE +${RPM_STEP}`;
     } else if (action === "brake") {
