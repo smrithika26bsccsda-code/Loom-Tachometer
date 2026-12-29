@@ -24,17 +24,14 @@
     time: 0,
     score: 0,
     integrity: 100,
-    empTimer: 9.0,
-    empInterval: 9.0,
-    empFlash: 0,
-    lastUsedSwitch: 0,
+    firstInteractionDone: false,
+    hazardsActive: false,
     keys: {},
     shafts: [],
     flywheels: [],
-    tangles: [],
     carriage: {
       x: W * 0.5,
-      y: H * 0.68,
+      y: H * 0.78,
       r: 12,
       speed: 220
     }
@@ -44,49 +41,32 @@
     state.time = 0;
     state.score = 0;
     state.integrity = 100;
-    state.empTimer = state.empInterval;
-    state.empFlash = 0;
-    state.lastUsedSwitch = 0;
+    state.firstInteractionDone = false;
+    state.hazardsActive = false;
     state.gameOver = false;
 
     state.carriage.x = W * 0.5;
-    state.carriage.y = H * 0.68;
+    state.carriage.y = H * 0.78;
 
-    state.shafts = [0, 1, 2, 3].map((i) => ({
-      id: i,
-      label: `SHAFT ${i + 1}`,
-      rpm: 42 + i * 5,
-      damped: false,
-      lockTimer: 0,
-      x: 138 + i * 228,
-      y: 148
-    }));
-
-    state.flywheels = [
-      { id: 0, label: "FLYWHEEL A (S1+S2)", load: 45, redline: 88, angle: 0, x: 252, y: 318 },
-      { id: 1, label: "FLYWHEEL B (S3+S4)", load: 48, redline: 88, angle: 0, x: 708, y: 318 }
+    // Two-node tachometer array for the introductory loft layout
+    state.shafts = [
+      { id: 0, label: "NODE 1 // WARP SHAFT", rpm: 58, damped: false, x: 300, y: 175 },
+      { id: 1, label: "NODE 2 // WEFT SHAFT", rpm: 64, damped: false, x: 660, y: 175 }
     ];
 
-    state.tangles = [
-      { x: 180, y: 420, vx: 75, vy: -40, r: 18, phase: 0 },
-      { x: 780, y: 400, vx: -80, vy: 45, r: 20, phase: 1.7 }
+    // Coupled flywheels below redline limits
+    state.flywheels = [
+      { id: 0, label: "COUPLED FLYWHEEL A", load: 52, redline: 88, angle: 0, x: 360, y: 365 },
+      { id: 1, label: "COUPLED FLYWHEEL B", load: 56, redline: 88, angle: 0, x: 600, y: 365 }
     ];
   }
 
   function toggleSwitch(index) {
     if (!state.running || state.gameOver) return;
     const shaft = state.shafts[index];
-    if (!shaft || shaft.lockTimer > 0) return;
+    if (!shaft) return;
     shaft.damped = !shaft.damped;
-    state.lastUsedSwitch = index;
-  }
-
-  function triggerEmpPulse() {
-    state.empFlash = 1.0;
-    const target = state.shafts[state.lastUsedSwitch];
-    if (target) {
-      target.lockTimer = 4.5;
-    }
+    state.firstInteractionDone = true;
   }
 
   function update(dt) {
@@ -94,37 +74,22 @@
 
     state.time += dt;
     state.score += dt * 10;
-    if (state.empFlash > 0) {
-      state.empFlash = Math.max(0, state.empFlash - dt * 2.2);
-    }
-
-    state.empTimer -= dt;
-    if (state.empTimer <= 0) {
-      state.empTimer = state.empInterval;
-      triggerEmpPulse();
-    }
 
     for (const s of state.shafts) {
-      if (s.lockTimer > 0) {
-        s.lockTimer = Math.max(0, s.lockTimer - dt);
-      }
-      const surge = Math.sin(state.time * (0.9 + s.id * 0.25) + s.id) * 14;
-      const drive = s.damped ? -26 : 16 + surge * 0.45;
-      s.rpm = Math.max(15, Math.min(110, s.rpm + drive * dt));
+      const surge = Math.sin(state.time * (0.85 + s.id * 0.2) + s.id) * 10;
+      const drive = s.damped ? -24 : 14 + surge * 0.4;
+      s.rpm = Math.max(18, Math.min(105, s.rpm + drive * dt));
     }
 
-    const pairs = [
-      [state.shafts[0], state.shafts[1]],
-      [state.shafts[2], state.shafts[3]]
-    ];
+    const avgRpm = (state.shafts[0].rpm + state.shafts[1].rpm) * 0.5;
     for (let i = 0; i < state.flywheels.length; i++) {
       const fw = state.flywheels[i];
-      const avgRpm = (pairs[i][0].rpm + pairs[i][1].rpm) * 0.5;
-      fw.load += (avgRpm - fw.load) * 1.4 * dt;
+      const target = avgRpm + (i === 0 ? -2 : 2);
+      fw.load += (target - fw.load) * 1.4 * dt;
       fw.angle += (fw.load / 45) * Math.PI * dt;
 
       if (fw.load > fw.redline) {
-        state.integrity -= (fw.load - fw.redline) * 1.15 * dt;
+        state.integrity -= (fw.load - fw.redline) * 1.1 * dt;
       }
     }
 
@@ -144,20 +109,6 @@
     state.carriage.x = Math.max(28, Math.min(W - 28, state.carriage.x));
     state.carriage.y = Math.max(72, Math.min(H - 28, state.carriage.y));
 
-    for (const t of state.tangles) {
-      t.phase += dt * 3;
-      t.x += t.vx * dt;
-      t.y += t.vy * dt;
-
-      if (t.x < 36 || t.x > W - 36) t.vx *= -1;
-      if (t.y < 80 || t.y > H - 36) t.vy *= -1;
-
-      const dist = Math.hypot(t.x - state.carriage.x, t.y - state.carriage.y);
-      if (dist < t.r + state.carriage.r) {
-        state.integrity -= 24 * dt;
-      }
-    }
-
     if (state.integrity <= 0) {
       state.integrity = 0;
       state.gameOver = true;
@@ -165,27 +116,48 @@
   }
 
   function drawLoftBackground() {
-    ctx.fillStyle = "#1c1612";
+    // Low-contrast muted loft backdrop
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, "#171310");
+    bgGrad.addColorStop(1, "#110e0b");
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = "rgba(181, 138, 76, 0.08)";
-    ctx.lineWidth = 1;
-    for (let x = 32; x < W; x += 28) {
+    // Distant arched loft windows with soft daylight shafts
+    ctx.fillStyle = "rgba(196, 168, 120, 0.05)";
+    for (const wx of [120, 480, 840]) {
       ctx.beginPath();
-      ctx.moveTo(x, 56);
-      ctx.lineTo(x, H - 14);
-      ctx.stroke();
+      ctx.arc(wx, 125, 48, Math.PI, 0);
+      ctx.lineTo(wx + 48, 250);
+      ctx.lineTo(wx - 48, 250);
+      ctx.closePath();
+      ctx.fill();
     }
-    for (let y = 64; y < H - 14; y += 28) {
+
+    // Timber rafters
+    ctx.strokeStyle = "rgba(90, 68, 46, 0.25)";
+    ctx.lineWidth = 8;
+    for (const rx of [190, 480, 770]) {
       ctx.beginPath();
-      ctx.moveTo(16, y);
-      ctx.lineTo(W - 16, y);
+      ctx.moveTo(rx, 50);
+      ctx.lineTo(rx, H);
       ctx.stroke();
     }
 
-    ctx.fillStyle = "#261e17";
+    // Muted background warp thread curtains
+    ctx.strokeStyle = "rgba(160, 130, 92, 0.07)";
+    ctx.lineWidth = 1;
+    for (let x = 36; x < W; x += 24) {
+      ctx.beginPath();
+      ctx.moveTo(x, 52);
+      ctx.lineTo(x, H - 16);
+      ctx.stroke();
+    }
+
+    // Top HUD bar
+    ctx.fillStyle = "#221b15";
     ctx.fillRect(0, 0, W, 50);
-    ctx.strokeStyle = "#7a5b32";
+    ctx.strokeStyle = "#6e522e";
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, 50);
@@ -194,86 +166,111 @@
 
     ctx.fillStyle = "#f2e4cc";
     ctx.font = "bold 16px Segoe UI";
-    ctx.fillText("LOOM TACHOMETER // BAY G1325", 18, 31);
+    ctx.fillText("LOOM TACHOMETER // INTRODUCTORY LOFT", 18, 31);
 
     ctx.font = "13px Segoe UI";
     ctx.fillStyle = "#d9c29c";
-    ctx.fillText(`INTEGRITY: ${Math.ceil(state.integrity)}%`, 370, 31);
-    ctx.fillText(`EMP PULSE IN: ${state.empTimer.toFixed(1)}s`, 530, 31);
-    ctx.fillText(`SCORE: ${Math.floor(state.score)}`, 740, 31);
+    ctx.fillText(`INTEGRITY: ${Math.ceil(state.integrity)}%`, 410, 31);
+    ctx.fillStyle = "#8ab89a";
+    ctx.fillText("HAZARDS: INACTIVE", 565, 31);
+    ctx.fillStyle = "#d9c29c";
+    ctx.fillText(`SCORE: ${Math.floor(state.score)}`, 760, 31);
+  }
+
+  function drawCouplingBelt() {
+    const f0 = state.flywheels[0];
+    const f1 = state.flywheels[1];
+    ctx.save();
+    ctx.strokeStyle = "#8c6b3f";
+    ctx.lineWidth = 4;
+    ctx.setLineDash([8, 6]);
+    ctx.beginPath();
+    ctx.moveTo(f0.x, f0.y - 44);
+    ctx.lineTo(f1.x, f1.y - 44);
+    ctx.moveTo(f0.x, f0.y + 44);
+    ctx.lineTo(f1.x, f1.y + 44);
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawTachometer(shaft) {
-    const r = 52;
+    const r = 60;
     ctx.save();
     ctx.translate(shaft.x, shaft.y);
 
-    ctx.fillStyle = "#251d16";
+    // High-contrast brass dial housing
+    ctx.fillStyle = "#2b2118";
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = shaft.lockTimer > 0 ? "#4ecdc4" : "#b58a4c";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "#e0b36a";
     ctx.stroke();
 
+    // Redline arc
     ctx.beginPath();
-    ctx.arc(0, 0, r - 8, Math.PI * 0.1, Math.PI * 0.45);
-    ctx.strokeStyle = "#d94e41";
-    ctx.lineWidth = 5;
+    ctx.arc(0, 0, r - 10, Math.PI * 0.1, Math.PI * 0.45);
+    ctx.strokeStyle = "#e85445";
+    ctx.lineWidth = 6;
     ctx.stroke();
 
-    const ratio = Math.min(1, Math.max(0, shaft.rpm / 110));
+    // Needle
+    const ratio = Math.min(1, Math.max(0, shaft.rpm / 105));
     const needleAngle = Math.PI * 0.75 + ratio * Math.PI * 1.5;
     ctx.save();
     ctx.rotate(needleAngle);
-    ctx.strokeStyle = "#f5d796";
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "#fff0cc";
+    ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(-6, 0);
-    ctx.lineTo(r - 12, 0);
+    ctx.moveTo(-8, 0);
+    ctx.lineTo(r - 14, 0);
     ctx.stroke();
     ctx.restore();
 
-    ctx.fillStyle = "#d4a65a";
+    ctx.fillStyle = "#e0b36a";
     ctx.beginPath();
-    ctx.arc(0, 0, 5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 6, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = "#f2e4cc";
-    ctx.font = "bold 11px Segoe UI";
+    ctx.fillStyle = "#faf0de";
+    ctx.font = "bold 12px Segoe UI";
     ctx.textAlign = "center";
-    ctx.fillText(shaft.label, 0, r + 16);
-    ctx.fillStyle = shaft.rpm > 85 ? "#ff6b5b" : "#c7b69c";
-    ctx.fillText(`${Math.round(shaft.rpm)} RPM`, 0, 26);
+    ctx.fillText(shaft.label, 0, r + 18);
+    ctx.fillStyle = shaft.rpm > 85 ? "#ff7666" : "#f0d7a8";
+    ctx.fillText(`${Math.round(shaft.rpm)} RPM`, 0, 30);
 
-    const btnY = r + 24;
-    ctx.fillStyle = shaft.lockTimer > 0 ? "#244747" : shaft.damped ? "#355e3b" : "#5e3328";
-    ctx.fillRect(-48, btnY, 96, 24);
-    ctx.strokeStyle = shaft.lockTimer > 0 ? "#4ecdc4" : "#c79a53";
-    ctx.lineWidth = 1.5;
-    ctx.strokeRect(-48, btnY, 96, 24);
+    // High-contrast interactive switch
+    const btnY = r + 26;
+    ctx.fillStyle = shaft.damped ? "#2f6b3e" : "#783a2a";
+    ctx.fillRect(-56, btnY, 112, 26);
+    ctx.strokeStyle = "#f2ca80";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-56, btnY, 112, 26);
 
-    ctx.fillStyle = "#f5ead8";
-    ctx.font = "bold 11px Segoe UI";
-    const statusText = shaft.lockTimer > 0
-      ? `EMP ${shaft.lockTimer.toFixed(1)}s`
-      : shaft.damped
-        ? `[${shaft.id + 1}] DAMPED`
-        : `[${shaft.id + 1}] OPEN`;
-    ctx.fillText(statusText, 0, btnY + 16);
+    ctx.fillStyle = "#fff6e5";
+    ctx.font = "bold 12px Segoe UI";
+    ctx.fillText(shaft.damped ? `[${shaft.id + 1}] DAMPED` : `[${shaft.id + 1}] OPEN`, 0, btnY + 17);
+
+    // First interaction hint on Node 1
+    if (shaft.id === 0 && !state.firstInteractionDone && state.running) {
+      const pulse = 0.65 + 0.35 * Math.sin(state.time * 5);
+      ctx.fillStyle = `rgba(245, 210, 122, ${pulse})`;
+      ctx.font = "bold 12px Segoe UI";
+      ctx.fillText("HINT: CLICK SWITCH OR PRESS 1", 0, btnY + 44);
+    }
 
     ctx.restore();
   }
 
   function drawFlywheel(fw) {
-    const r = 42;
+    const r = 46;
     ctx.save();
     ctx.translate(fw.x, fw.y);
 
     ctx.save();
     ctx.rotate(fw.angle);
-    ctx.strokeStyle = fw.load > fw.redline ? "#ff5c4d" : "#a88148";
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = fw.load > fw.redline ? "#ff5c4d" : "#deb065";
+    ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
@@ -287,37 +284,21 @@
     }
     ctx.restore();
 
-    ctx.fillStyle = "#f2e4cc";
-    ctx.font = "bold 11px Segoe UI";
+    ctx.fillStyle = "#faf0de";
+    ctx.font = "bold 12px Segoe UI";
     ctx.textAlign = "center";
-    ctx.fillText(fw.label, 0, r + 18);
-    ctx.fillStyle = fw.load > fw.redline ? "#ff6b5b" : "#d9c29c";
-    ctx.fillText(`LOAD ${Math.round(fw.load)} / REDLINE ${fw.redline}`, 0, r + 33);
+    ctx.fillText(fw.label, 0, r + 20);
+    ctx.fillStyle = fw.load > fw.redline ? "#ff7666" : "#ebd4ad";
+    ctx.fillText(`LOAD ${Math.round(fw.load)} / REDLINE ${fw.redline}`, 0, r + 36);
 
     ctx.restore();
-  }
-
-  function drawTangles() {
-    for (const t of state.tangles) {
-      ctx.save();
-      ctx.translate(t.x, t.y);
-      ctx.strokeStyle = "#d96b43";
-      ctx.lineWidth = 2;
-      for (let i = 0; i < 5; i++) {
-        ctx.beginPath();
-        const a = t.phase + i * 1.25;
-        ctx.arc(Math.cos(a) * 4, Math.sin(a) * 4, t.r - 3, 0, Math.PI * 1.4);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
   }
 
   function drawCarriage() {
     const c = state.carriage;
     ctx.save();
     ctx.translate(c.x, c.y);
-    ctx.fillStyle = "#e6c280";
+    ctx.fillStyle = "#f2cf88";
     ctx.beginPath();
     ctx.arc(0, 0, c.r, 0, Math.PI * 2);
     ctx.fill();
@@ -329,6 +310,7 @@
 
   function render() {
     drawLoftBackground();
+    drawCouplingBelt();
 
     for (const s of state.shafts) {
       drawTachometer(s);
@@ -336,13 +318,7 @@
     for (const fw of state.flywheels) {
       drawFlywheel(fw);
     }
-    drawTangles();
     drawCarriage();
-
-    if (state.empFlash > 0) {
-      ctx.fillStyle = `rgba(78, 205, 196, ${state.empFlash * 0.22})`;
-      ctx.fillRect(0, 0, W, H);
-    }
 
     if (state.gameOver) {
       ctx.fillStyle = "rgba(15, 11, 8, 0.78)";
@@ -371,8 +347,6 @@
     state.keys[e.code] = true;
     if (e.code === "Digit1") toggleSwitch(0);
     if (e.code === "Digit2") toggleSwitch(1);
-    if (e.code === "Digit3") toggleSwitch(2);
-    if (e.code === "Digit4") toggleSwitch(3);
     if (e.code === "KeyR" && state.gameOver) {
       initSimulation();
     }
@@ -391,8 +365,8 @@
     if (!state.running || state.gameOver) return;
     const pt = mapPointerToCanvas(e.clientX, e.clientY);
     for (const s of state.shafts) {
-      const btnY = s.y + 52 + 24;
-      if (pt.x >= s.x - 48 && pt.x <= s.x + 48 && pt.y >= btnY && pt.y <= btnY + 24) {
+      const btnY = s.y + 60 + 26;
+      if (pt.x >= s.x - 56 && pt.x <= s.x + 56 && pt.y >= btnY && pt.y <= btnY + 26) {
         toggleSwitch(s.id);
       }
     }
