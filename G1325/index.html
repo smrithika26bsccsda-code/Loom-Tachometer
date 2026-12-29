@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loom Tachometer — G1325</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="gameCanvas" width="1280" height="720"></canvas>
+
+    <div id="startOverlay" class="overlay">
+      <div class="panel">
+        <div class="badge">LOFT BAY G1325</div>
+        <h1>LOOM TACHOMETER</h1>
+        <p class="subtitle">Tapestry Weaving Loft — Shaft &amp; Flywheel Governor</p>
+        <div class="instructions">
+          <p><strong>1–4</strong> or <strong>Click Switches</strong>: Toggle shaft dampers to govern shuttle-weft RPM.</p>
+          <p><strong>Keep Flywheels</strong> below the <strong>Redline</strong> limit.</p>
+          <p><strong>EMP Pulses</strong> periodically lock the most recently used switch.</p>
+          <p><strong>Tangled Warp Threads</strong> drift across the loft — steer clear of them with <strong>W/A/S/D</strong> or <strong>Arrow Keys</strong> on the inspection carriage.</p>
+        </div>
+        <button id="startBtn" type="button">START LOOM</button>
+      </div>
+    </div>
+  </div>
+  <script src="game.js"></script>
+</body>
+</html>
