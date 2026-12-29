@@ -43,6 +43,7 @@
     shafts: [],
     flywheels: [],
     tangles: [],
+    steamVent: null,
     carriage: null
   };
 
@@ -136,6 +137,10 @@
           { x: 780, y: 400, vx: -90, vy: 50, r: 20, phase: 1.7 }
         ]
       : [];
+
+    state.steamVent = level === 2
+      ? { x: 480, y: 430, r: 52, phase: "recovery", timer: 4.0, warnDur: 2.5, activeDur: 3.5, recDur: 4.0 }
+      : null;
 
     state.carriage = createCarriage(W * 0.5, H * 0.78);
   }
@@ -263,6 +268,19 @@
         if (t.y < 80 || t.y > H - 36) t.vy *= -1;
         if (Math.hypot(t.x - state.carriage.x, t.y - state.carriage.y) < t.r + state.carriage.r) {
           state.integrity -= 24 * dt;
+        }
+      }
+
+      const v = state.steamVent;
+      if (v) {
+        v.timer -= dt;
+        if (v.timer <= 0) {
+          if (v.phase === "recovery") { v.phase = "warning"; v.timer = v.warnDur; }
+          else if (v.phase === "warning") { v.phase = "active"; v.timer = v.activeDur; }
+          else { v.phase = "recovery"; v.timer = v.recDur; }
+        }
+        if (v.phase === "active" && Math.hypot(v.x - state.carriage.x, v.y - state.carriage.y) < v.r + state.carriage.r) {
+          state.integrity -= 28 * dt;
         }
       }
     }
