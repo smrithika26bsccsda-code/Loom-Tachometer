@@ -28,6 +28,10 @@
     firstInteractionDone: false,
     hazardsActive: false,
     selectedId: null,
+    lastUsedSwitch: 0,
+    empTimer: 9.0,
+    empInterval: 9.0,
+    empFlash: 0,
     lastActionText: "NONE",
     keys: {},
     shafts: [],
@@ -51,6 +55,7 @@
       throttleBtn: { offsetX: -102, offsetY: 86, w: 96, h: 26 },
       brakeBtn: { offsetX: 6, offsetY: 86, w: 96, h: 26 },
       rpm: resetValue.rpm,
+      lockTimer: 0,
       state: resetValue.state,
       resetValue
     };
@@ -95,6 +100,9 @@
     state.firstInteractionDone = false;
     state.hazardsActive = false;
     state.selectedId = null;
+    state.lastUsedSwitch = 0;
+    state.empTimer = state.empInterval;
+    state.empFlash = 0;
     state.lastActionText = "NONE";
     state.gameOver = false;
     state.keys = {};
@@ -114,9 +122,9 @@
 
   // Unified action handler for both keyboard and pointer input
   function applyShaftAction(index, action) {
-    if (!state.running || state.gameOver) return;
+    if (!state.running || state.gameOver) return false;
     const shaft = state.shafts[index];
-    if (!shaft) return;
+    if (!shaft || shaft.lockTimer > 0) return false;
 
     if (action === "throttle") {
       shaft.rpm = Math.min(105, shaft.rpm + RPM_STEP);
@@ -127,8 +135,10 @@
     }
 
     state.selectedId = index;
+    state.lastUsedSwitch = index;
     shaft.state = shaft.rpm <= 65 ? "completed" : "selected";
     state.firstInteractionDone = true;
+    return true;
   }
 
   function update(dt) {
@@ -136,8 +146,19 @@
 
     state.time += dt;
     state.score += dt * 10;
+    if (state.empFlash > 0) {
+      state.empFlash = Math.max(0, state.empFlash - dt * 2.2);
+    }
+    state.empTimer -= dt;
+    if (state.empTimer <= 0) {
+      state.empTimer = state.empInterval;
+      state.empFlash = 1.0;
+      const target = state.shafts[state.lastUsedSwitch];
+      if (target) target.lockTimer = 4.5;
+    }
 
     for (const s of state.shafts) {
+      if (s.lockTimer > 0) s.lockTimer = Math.max(0, s.lockTimer - dt);
       const surge = Math.sin(state.time * (0.85 + s.id * 0.2) + s.id) * 6;
       s.rpm = Math.max(18, Math.min(105, s.rpm + (4 + surge * 0.25) * dt));
       if (s.rpm <= 65) {
@@ -441,6 +462,7 @@
   }
 
   window.addEventListener("keydown", (e) => {
+    if (e.repeat) return;
     state.keys[e.code] = true;
     if (e.code === "KeyQ") applyShaftAction(0, "throttle");
     if (e.code === "Digit1") applyShaftAction(0, "brake");
