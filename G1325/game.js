@@ -8,6 +8,7 @@
 
   const W = 960;
   const H = 540;
+  const RPM_STEP = 8;
 
   function mapPointerToCanvas(clientX, clientY, rect = canvas.getBoundingClientRect()) {
     const scaleX = W / rect.width;
@@ -27,16 +28,16 @@
     firstInteractionDone: false,
     hazardsActive: false,
     selectedId: null,
+    lastActionText: "NONE",
     keys: {},
     shafts: [],
     flywheels: [],
     carriage: null
   };
 
-  function createShaft(id, label, x, y, initialRpm) {
+  function createShaft(id, label, x, y, initialRpm, throttleKey, brakeKey) {
     const resetValue = {
       rpm: initialRpm,
-      damped: false,
       state: "idle"
     };
     return {
@@ -44,11 +45,13 @@
       label,
       x,
       y,
+      throttleKey,
+      brakeKey,
       shape: { type: "circle", r: 60 },
-      switchShape: { type: "rect", offsetX: -56, offsetY: 86, w: 112, h: 26 },
+      throttleBtn: { offsetX: -102, offsetY: 86, w: 96, h: 26 },
+      brakeBtn: { offsetX: 6, offsetY: 86, w: 96, h: 26 },
       rpm: resetValue.rpm,
-      damped: resetValue.damped,
-      state: resetValue.state, // "idle" | "selected" | "completed"
+      state: resetValue.state,
       resetValue
     };
   }
@@ -92,11 +95,13 @@
     state.firstInteractionDone = false;
     state.hazardsActive = false;
     state.selectedId = null;
+    state.lastActionText = "NONE";
     state.gameOver = false;
+    state.keys = {};
 
     state.shafts = [
-      createShaft(0, "NODE 1 // WARP SHAFT", 300, 175, 58),
-      createShaft(1, "NODE 2 // WEFT SHAFT", 660, 175, 64)
+      createShaft(0, "NODE 1 // WARP SHAFT", 300, 175, 58, "Q", "1"),
+      createShaft(1, "NODE 2 // WEFT SHAFT", 660, 175, 64, "E", "2")
     ];
 
     state.flywheels = [
@@ -107,13 +112,22 @@
     state.carriage = createCarriage(W * 0.5, H * 0.78);
   }
 
-  function toggleSwitch(index) {
+  // Unified action handler for both keyboard and pointer input
+  function applyShaftAction(index, action) {
     if (!state.running || state.gameOver) return;
     const shaft = state.shafts[index];
     if (!shaft) return;
-    shaft.damped = !shaft.damped;
-    shaft.state = shaft.damped ? "completed" : "selected";
+
+    if (action === "throttle") {
+      shaft.rpm = Math.min(105, shaft.rpm + RPM_STEP);
+      state.lastActionText = `N${index + 1} THROTTLE +${RPM_STEP}`;
+    } else if (action === "brake") {
+      shaft.rpm = Math.max(18, shaft.rpm - RPM_STEP);
+      state.lastActionText = `N${index + 1} BRAKE -${RPM_STEP}`;
+    }
+
     state.selectedId = index;
+    shaft.state = shaft.rpm <= 65 ? "completed" : "selected";
     state.firstInteractionDone = true;
   }
 
@@ -124,10 +138,9 @@
     state.score += dt * 10;
 
     for (const s of state.shafts) {
-      const surge = Math.sin(state.time * (0.85 + s.id * 0.2) + s.id) * 10;
-      const drive = s.damped ? -24 : 14 + surge * 0.4;
-      s.rpm = Math.max(18, Math.min(105, s.rpm + drive * dt));
-      if (s.damped) {
+      const surge = Math.sin(state.time * (0.85 + s.id * 0.2) + s.id) * 6;
+      s.rpm = Math.max(18, Math.min(105, s.rpm + (4 + surge * 0.25) * dt));
+      if (s.rpm <= 65) {
         s.state = "completed";
       } else if (state.selectedId === s.id) {
         s.state = "selected";
@@ -151,10 +164,10 @@
 
     let dx = 0;
     let dy = 0;
-    if (state.keys["ArrowLeft"] || state.keys["KeyA"]) dx -= 1;
-    if (state.keys["ArrowRight"] || state.keys["KeyD"]) dx += 1;
-    if (state.keys["ArrowUp"] || state.keys["KeyW"]) dy -= 1;
-    if (state.keys["ArrowDown"] || state.keys["KeyS"]) dy += 1;
+    if (state.keys["ArrowLeft"]) dx -= 1;
+    if (state.keys["ArrowRight"]) dx += 1;
+    if (state.keys["ArrowUp"]) dy -= 1;
+    if (state.keys["ArrowDown"]) dy += 1;
 
     if (dx !== 0 || dy !== 0) {
       const len = Math.hypot(dx, dy);
@@ -226,13 +239,13 @@
 
     ctx.fillStyle = "#f2e4cc";
     ctx.font = "bold 16px Segoe UI";
-    ctx.fillText("LOOM TACHOMETER // INTERACTIVE OBJECTS", 18, 31);
+    ctx.fillText("LOOM TACHOMETER // THROTTLE & BRAKE", 18, 31);
 
     ctx.font = "13px Segoe UI";
     ctx.fillStyle = "#d9c29c";
     ctx.fillText(`INTEGRITY: ${Math.ceil(state.integrity)}%`, 410, 31);
-    ctx.fillStyle = "#8ab89a";
-    ctx.fillText("HAZARDS: INACTIVE", 565, 31);
+    ctx.fillStyle = "#ffe082";
+    ctx.fillText(`LAST: ${state.lastActionText}`, 555, 31);
     ctx.fillStyle = "#d9c29c";
     ctx.fillText(`SCORE: ${Math.floor(state.score)}`, 760, 31);
   }
@@ -258,7 +271,6 @@
     ctx.save();
     ctx.translate(shaft.x, shaft.y);
 
-    // Selection halo
     if (shaft.state === "selected") {
       ctx.beginPath();
       ctx.arc(0, 0, r + 6, 0, Math.PI * 2);
@@ -305,22 +317,32 @@
     ctx.fillStyle = shaft.rpm > 85 ? "#ff7666" : "#f0d7a8";
     ctx.fillText(`${Math.round(shaft.rpm)} RPM`, 0, 30);
 
-    const sw = shaft.switchShape;
-    ctx.fillStyle = shaft.state === "completed" ? "#2f6b3e" : shaft.state === "selected" ? "#8c5c23" : "#6b382a";
-    ctx.fillRect(sw.offsetX, sw.offsetY, sw.w, sw.h);
+    // Throttle button
+    const tb = shaft.throttleBtn;
+    ctx.fillStyle = "#6b382a";
+    ctx.fillRect(tb.offsetX, tb.offsetY, tb.w, tb.h);
     ctx.strokeStyle = stateStrokeColor(shaft.state);
-    ctx.lineWidth = 2;
-    ctx.strokeRect(sw.offsetX, sw.offsetY, sw.w, sw.h);
-
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(tb.offsetX, tb.offsetY, tb.w, tb.h);
     ctx.fillStyle = "#fff6e5";
-    ctx.font = "bold 12px Segoe UI";
-    ctx.fillText(shaft.damped ? `[${shaft.id + 1}] DAMPED` : `[${shaft.id + 1}] OPEN`, 0, sw.offsetY + 17);
+    ctx.font = "bold 11px Segoe UI";
+    ctx.fillText(`[${shaft.throttleKey}] THROTTLE +`, tb.offsetX + tb.w / 2, tb.offsetY + 17);
+
+    // Brake button
+    const bb = shaft.brakeBtn;
+    ctx.fillStyle = "#2f6b3e";
+    ctx.fillRect(bb.offsetX, bb.offsetY, bb.w, bb.h);
+    ctx.strokeStyle = stateStrokeColor(shaft.state);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(bb.offsetX, bb.offsetY, bb.w, bb.h);
+    ctx.fillStyle = "#fff6e5";
+    ctx.fillText(`[${shaft.brakeKey}] BRAKE -`, bb.offsetX + bb.w / 2, bb.offsetY + 17);
 
     if (shaft.id === 0 && !state.firstInteractionDone && state.running) {
       const pulse = 0.65 + 0.35 * Math.sin(state.time * 5);
       ctx.fillStyle = `rgba(245, 210, 122, ${pulse})`;
       ctx.font = "bold 12px Segoe UI";
-      ctx.fillText("HINT: CLICK SWITCH OR PRESS 1", 0, sw.offsetY + 44);
+      ctx.fillText("HINT: PRESS Q/1 OR CLICK THROTTLE/BRAKE", 0, tb.offsetY + 44);
     }
 
     ctx.restore();
@@ -409,8 +431,10 @@
 
   window.addEventListener("keydown", (e) => {
     state.keys[e.code] = true;
-    if (e.code === "Digit1") toggleSwitch(0);
-    if (e.code === "Digit2") toggleSwitch(1);
+    if (e.code === "KeyQ") applyShaftAction(0, "throttle");
+    if (e.code === "Digit1") applyShaftAction(0, "brake");
+    if (e.code === "KeyE") applyShaftAction(1, "throttle");
+    if (e.code === "Digit2") applyShaftAction(1, "brake");
     if (e.code === "KeyR" && state.gameOver) {
       initSimulation();
     }
@@ -418,6 +442,10 @@
 
   window.addEventListener("keyup", (e) => {
     state.keys[e.code] = false;
+  });
+
+  window.addEventListener("blur", () => {
+    state.keys = {};
   });
 
   canvas.addEventListener("pointermove", (e) => {
@@ -429,14 +457,25 @@
     if (!state.running || state.gameOver) return;
     const pt = mapPointerToCanvas(e.clientX, e.clientY);
     for (const s of state.shafts) {
-      const sw = s.switchShape;
+      const tb = s.throttleBtn;
       if (
-        pt.x >= s.x + sw.offsetX &&
-        pt.x <= s.x + sw.offsetX + sw.w &&
-        pt.y >= s.y + sw.offsetY &&
-        pt.y <= s.y + sw.offsetY + sw.h
+        pt.x >= s.x + tb.offsetX &&
+        pt.x <= s.x + tb.offsetX + tb.w &&
+        pt.y >= s.y + tb.offsetY &&
+        pt.y <= s.y + tb.offsetY + tb.h
       ) {
-        toggleSwitch(s.id);
+        applyShaftAction(s.id, "throttle");
+        return;
+      }
+      const bb = s.brakeBtn;
+      if (
+        pt.x >= s.x + bb.offsetX &&
+        pt.x <= s.x + bb.offsetX + bb.w &&
+        pt.y >= s.y + bb.offsetY &&
+        pt.y <= s.y + bb.offsetY + bb.h
+      ) {
+        applyShaftAction(s.id, "brake");
+        return;
       }
     }
   });
