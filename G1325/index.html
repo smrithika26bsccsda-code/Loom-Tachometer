@@ -7,23 +7,37 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div id="app">
-    <canvas id="gameCanvas" width="1280" height="720"></canvas>
+  <div id="layout">
+    <div id="stageWrap">
+      <canvas id="gameCanvas" width="960" height="540"></canvas>
 
-    <div id="startOverlay" class="overlay">
-      <div class="panel">
-        <div class="badge">LOFT BAY G1325</div>
-        <h1>LOOM TACHOMETER</h1>
-        <p class="subtitle">Tapestry Weaving Loft — Shaft &amp; Flywheel Governor</p>
-        <div class="instructions">
-          <p><strong>1–4</strong> or <strong>Click Switches</strong>: Toggle shaft dampers to govern shuttle-weft RPM.</p>
-          <p><strong>Keep Flywheels</strong> below the <strong>Redline</strong> limit.</p>
-          <p><strong>EMP Pulses</strong> periodically lock the most recently used switch.</p>
-          <p><strong>Tangled Warp Threads</strong> drift across the loft — steer clear of them with <strong>W/A/S/D</strong> or <strong>Arrow Keys</strong> on the inspection carriage.</p>
+      <div id="startOverlay" class="overlay">
+        <div class="panel">
+          <div class="badge">LOFT BAY G1325</div>
+          <h1>LOOM TACHOMETER</h1>
+          <p class="subtitle">Tapestry Weaving Loft — Shaft &amp; Flywheel Governor</p>
+          <div class="instructions">
+            <p><strong>1–4</strong> or <strong>Click Switches</strong>: Toggle shaft dampers to govern shuttle-weft RPM.</p>
+            <p><strong>Keep Flywheels</strong> below the <strong>Redline</strong> limit.</p>
+            <p><strong>EMP Pulses</strong> periodically lock the most recently used switch.</p>
+            <p><strong>Tangled Warp Threads</strong> drift across the loft — steer clear with <strong>W/A/S/D</strong> or <strong>Arrow Keys</strong>.</p>
+          </div>
+          <button id="startBtn" type="button">START LOOM</button>
         </div>
-        <button id="startBtn" type="button">START LOOM</button>
       </div>
     </div>
+
+    <footer id="hudBar">
+      <div class="hud-instructions">
+        <span><strong>[1–4 / Click]</strong> Shaft Dampers</span>
+        <span><strong>[WASD / Arrows]</strong> Steer Carriage</span>
+        <span><strong>[EMP]</strong> Locks Last Switch</span>
+      </div>
+      <div class="hud-actions">
+        <span id="pointerReadout">PTR: (0, 0)</span>
+        <button id="retryBtn" type="button">RETRY</button>
+      </div>
+    </footer>
   </div>
   <script src="game.js"></script>
 </body>
