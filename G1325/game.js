@@ -3,6 +3,7 @@
   const ctx = canvas.getContext("2d");
   const startOverlay = document.getElementById("startOverlay");
   const startBtn = document.getElementById("startBtn");
+  const nextBtn = document.getElementById("nextBtn");
   const retryBtn = document.getElementById("retryBtn");
   const pointerReadout = document.getElementById("pointerReadout");
 
@@ -21,6 +22,7 @@
 
   const state = {
     running: false,
+    level: 1,
     gameOver: false,
     completed: false,
     endReason: "",
@@ -40,6 +42,7 @@
     keys: {},
     shafts: [],
     flywheels: [],
+    tangles: [],
     carriage: null
   };
 
@@ -97,13 +100,15 @@
     };
   }
 
-  function initSimulation() {
+  function initSimulation(level = state.level) {
+    state.level = level;
     state.time = 0;
     state.score = 0;
     state.goalProgress = 0;
+    state.goalTarget = level === 2 ? 25 : 20;
     state.integrity = 100;
     state.firstInteractionDone = false;
-    state.hazardsActive = false;
+    state.hazardsActive = level === 2;
     state.selectedId = null;
     state.lastUsedSwitch = 0;
     state.empTimer = state.empInterval;
@@ -113,6 +118,7 @@
     state.completed = false;
     state.endReason = "";
     state.keys = {};
+    nextBtn.classList.add("hidden");
 
     state.shafts = [
       createShaft(0, "NODE 1 // WARP SHAFT", 300, 175, 58, "Q", "1"),
@@ -123,6 +129,13 @@
       createFlywheel(0, "COUPLED FLYWHEEL A", 360, 365, 52),
       createFlywheel(1, "COUPLED FLYWHEEL B", 600, 365, 56)
     ];
+
+    state.tangles = level === 2
+      ? [
+          { x: 180, y: 420, vx: 85, vy: -45, r: 18, phase: 0 },
+          { x: 780, y: 400, vx: -90, vy: 50, r: 20, phase: 1.7 }
+        ]
+      : [];
 
     state.carriage = createCarriage(W * 0.5, H * 0.78);
   }
@@ -156,12 +169,14 @@
     if (state.empFlash > 0) {
       state.empFlash = Math.max(0, state.empFlash - dt * 2.2);
     }
-    state.empTimer -= dt;
-    if (state.empTimer <= 0) {
-      state.empTimer = state.empInterval;
-      state.empFlash = 1.0;
-      const target = state.shafts[state.lastUsedSwitch];
-      if (target) target.lockTimer = 4.5;
+    if (state.level === 2) {
+      state.empTimer -= dt;
+      if (state.empTimer <= 0) {
+        state.empTimer = state.empInterval;
+        state.empFlash = 1.0;
+        const target = state.shafts[state.lastUsedSwitch];
+        if (target) target.lockTimer = 4.5;
+      }
     }
 
     for (const s of state.shafts) {
@@ -207,7 +222,12 @@
       state.goalProgress = Math.min(state.goalTarget, state.goalProgress + dt);
       if (state.goalProgress >= state.goalTarget) {
         state.completed = true;
-        state.endReason = "Both coupled flywheels governed below redline for 20s.";
+        state.endReason = state.level === 1
+          ? "Both coupled flywheels governed below redline for 20s."
+          : "Level 2 mastered: flywheels governed amid EMP & tangled warp.";
+        if (state.level === 1) {
+          nextBtn.classList.remove("hidden");
+        }
       }
     }
 
@@ -229,6 +249,19 @@
 
     state.carriage.x = Math.max(28, Math.min(W - 28, state.carriage.x));
     state.carriage.y = Math.max(72, Math.min(H - 28, state.carriage.y));
+
+    if (state.level === 2) {
+      for (const t of state.tangles) {
+        t.phase += dt * 3;
+        t.x += t.vx * dt;
+        t.y += t.vy * dt;
+        if (t.x < 36 || t.x > W - 36) t.vx *= -1;
+        if (t.y < 80 || t.y > H - 36) t.vy *= -1;
+        if (Math.hypot(t.x - state.carriage.x, t.y - state.carriage.y) < t.r + state.carriage.r) {
+          state.integrity -= 24 * dt;
+        }
+      }
+    }
 
     if (state.integrity <= 0) {
       state.integrity = 0;
@@ -289,7 +322,7 @@
 
     ctx.fillStyle = "#f2e4cc";
     ctx.font = "bold 15px Segoe UI";
-    ctx.fillText("LEVEL 1 // LOOM TACHOMETER", 18, 31);
+    ctx.fillText(`LEVEL ${state.level} // LOOM TACHOMETER`, 18, 31);
 
     ctx.font = "13px Segoe UI";
     ctx.fillStyle = "#d9c29c";
@@ -460,7 +493,27 @@
     for (const fw of state.flywheels) {
       drawFlywheel(fw);
     }
+    if (state.level === 2) {
+      for (const t of state.tangles) {
+        ctx.save();
+        ctx.translate(t.x, t.y);
+        ctx.strokeStyle = "#d96b43";
+        ctx.lineWidth = 2.2;
+        for (let i = 0; i < 5; i++) {
+          ctx.beginPath();
+          const a = t.phase + i * 1.25;
+          ctx.arc(Math.cos(a) * 4, Math.sin(a) * 4, t.r - 3, 0, Math.PI * 1.4);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
     drawCarriage();
+
+    if (state.empFlash > 0) {
+      ctx.fillStyle = `rgba(78, 205, 196, ${state.empFlash * 0.22})`;
+      ctx.fillRect(0, 0, W, H);
+    }
 
     if (state.completed) {
       ctx.fillStyle = "rgba(15, 11, 8, 0.78)";
@@ -560,8 +613,14 @@
     startOverlay.classList.add("hidden");
   });
 
+  nextBtn.addEventListener("click", () => {
+    initSimulation(2);
+    state.running = true;
+    startOverlay.classList.add("hidden");
+  });
+
   retryBtn.addEventListener("click", () => {
-    initSimulation();
+    initSimulation(state.level);
     state.running = true;
     startOverlay.classList.add("hidden");
   });

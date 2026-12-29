@@ -78,7 +78,7 @@ html, body {
   text-align: right;
 }
 
-#retryBtn {
+#retryBtn, #nextBtn {
   background: #8c6223;
   color: #f7eedc;
   border: 1px solid #d4a65a;
@@ -90,7 +90,16 @@ html, body {
   cursor: pointer;
 }
 
-#retryBtn:hover {
+#nextBtn {
+  background: #2f6b3e;
+  border-color: #57c478;
+}
+
+#nextBtn.hidden {
+  display: none;
+}
+
+#retryBtn:hover, #nextBtn:hover {
   filter: brightness(1.12);
 }
 
