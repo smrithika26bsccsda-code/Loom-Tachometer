@@ -149,15 +149,26 @@
       }
     }
 
-    const avgRpm = (state.shafts[0].rpm + state.shafts[1].rpm) * 0.5;
+    // Coupled flywheels: drive from linked shaft + exchange angular speed between linked wheels
+    const couplingRate = 0.85;
     for (let i = 0; i < state.flywheels.length; i++) {
       const fw = state.flywheels[i];
-      const target = avgRpm + (i === 0 ? -2 : 2);
-      fw.load += (target - fw.load) * 1.4 * dt;
-      fw.angle += (fw.load / 45) * Math.PI * dt;
-      fw.state = fw.load <= 65 ? "completed" : fw.load > fw.redline ? "selected" : "idle";
+      const linkedShaft = state.shafts[i];
+      fw.load += (linkedShaft.rpm - fw.load) * 1.2 * dt;
+    }
 
-      if (fw.load > fw.redline) {
+    const f0 = state.flywheels[0];
+    const f1 = state.flywheels[1];
+    const exchange = (f1.load - f0.load) * couplingRate * dt;
+    f0.load += exchange;
+    f1.load -= exchange;
+
+    for (const fw of state.flywheels) {
+      fw.angle += (fw.load / 45) * Math.PI * dt;
+      const overRedline = fw.load > fw.redline;
+      fw.state = overRedline ? "selected" : fw.load <= 65 ? "completed" : "idle";
+
+      if (overRedline) {
         state.integrity -= (fw.load - fw.redline) * 1.1 * dt;
       }
     }
