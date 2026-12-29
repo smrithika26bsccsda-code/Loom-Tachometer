@@ -23,6 +23,7 @@
     running: false,
     gameOver: false,
     completed: false,
+    endReason: "",
     time: 0,
     score: 0,
     goalProgress: 0,
@@ -110,6 +111,7 @@
     state.lastActionText = "NONE";
     state.gameOver = false;
     state.completed = false;
+    state.endReason = "";
     state.keys = {};
 
     state.shafts = [
@@ -205,6 +207,7 @@
       state.goalProgress = Math.min(state.goalTarget, state.goalProgress + dt);
       if (state.goalProgress >= state.goalTarget) {
         state.completed = true;
+        state.endReason = "Both coupled flywheels governed below redline for 20s.";
       }
     }
 
@@ -230,6 +233,7 @@
     if (state.integrity <= 0) {
       state.integrity = 0;
       state.gameOver = true;
+      state.endReason = "Flywheel integrity depleted by sustained redline breach.";
     }
   }
 
@@ -459,28 +463,32 @@
     drawCarriage();
 
     if (state.completed) {
-      ctx.fillStyle = "rgba(15, 11, 8, 0.72)";
+      ctx.fillStyle = "rgba(15, 11, 8, 0.78)";
       ctx.fillRect(0, 50, W, H - 50);
       ctx.fillStyle = "#57c478";
       ctx.font = "bold 30px Segoe UI";
       ctx.textAlign = "center";
-      ctx.fillText("LEVEL 1 COMPLETE — LOFT GOVERNED", W / 2, H / 2 - 14);
-      ctx.font = "16px Segoe UI";
+      ctx.fillText("LEVEL 1 COMPLETE — LOFT GOVERNED", W / 2, H / 2 - 26);
+      ctx.font = "15px Segoe UI";
       ctx.fillStyle = "#f2e4cc";
-      ctx.fillText(`Score: ${Math.floor(state.score)} | Time: ${state.time.toFixed(1)}s — Click RETRY`, W / 2, H / 2 + 20);
+      ctx.fillText(state.endReason, W / 2, H / 2 + 4);
+      ctx.fillStyle = "#d9c29c";
+      ctx.fillText(`Score: ${Math.floor(state.score)} | Time: ${state.time.toFixed(1)}s — Click RETRY to Restart`, W / 2, H / 2 + 32);
       ctx.textAlign = "left";
     }
 
     if (state.gameOver) {
       ctx.fillStyle = "rgba(15, 11, 8, 0.78)";
-      ctx.fillRect(0, 0, W, H);
-      ctx.fillStyle = "#f2e4cc";
+      ctx.fillRect(0, 50, W, H - 50);
+      ctx.fillStyle = "#ff6b5b";
       ctx.font = "bold 30px Segoe UI";
       ctx.textAlign = "center";
-      ctx.fillText("LOFT SHUTDOWN — REDLINE BREACH", W / 2, H / 2 - 14);
-      ctx.font = "16px Segoe UI";
+      ctx.fillText("LOFT SHUTDOWN — FAILURE", W / 2, H / 2 - 26);
+      ctx.font = "15px Segoe UI";
+      ctx.fillStyle = "#f2e4cc";
+      ctx.fillText(state.endReason, W / 2, H / 2 + 4);
       ctx.fillStyle = "#d9c29c";
-      ctx.fillText(`Final Score: ${Math.floor(state.score)} — Click RETRY or Press R`, W / 2, H / 2 + 20);
+      ctx.fillText(`Final Score: ${Math.floor(state.score)} — Click RETRY or Press R`, W / 2, H / 2 + 32);
       ctx.textAlign = "left";
     }
   }
